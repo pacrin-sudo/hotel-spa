@@ -8,7 +8,7 @@ export default defineConfig({
       '/api': {
         target: 'https://server.vippo.ru',
         changeOrigin: true,
-        secure: true,
+        secure: false,
       },
     },
   },
