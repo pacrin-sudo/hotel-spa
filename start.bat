@@ -1,17 +1,15 @@
 @echo off
-chcp 65001 >nul
 cd /d "%~dp0"
-
 if not exist "node_modules" (
-    echo Устанавливаю зависимости...
+    echo Installing dependencies...
     call npm install
     if errorlevel 1 (
-        echo Ошибка при установке зависимостей.
+        echo npm install failed.
         pause
         exit /b 1
     )
 )
-
-echo Запускаю HOTEL SPA...
-call npm run dev -- --open
+echo Starting HOTEL SPA...
+start "" "http://localhost:5173"
+call npm run dev
 pause
