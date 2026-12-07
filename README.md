@@ -1,6 +1,6 @@
 # HOTEL SPA
 
-SPA-приложение для бронирования и управления отелем (Vue 3 + Vite + Vue Router + Bootstrap 5), подключённое к API `http://10.74.10.10/api`.
+SPA-приложение для бронирования и управления отелем (Vue 3 + Vite + Vue Router + Bootstrap 5), подключённое к API `https://server.vippo.ru/api`.
 
 ## Запуск
 
@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-В режиме разработки настроено проксирование `/api` → `http://10.74.10.10` (см. `vite.config.js`).
+В режиме разработки настроено проксирование `/api` → `https://server.vippo.ru` (см. `vite.config.js`).
 
 ## Сборка
 
