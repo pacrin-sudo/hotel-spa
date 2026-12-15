@@ -40,43 +40,48 @@
   </div>
 </template>
 
-<script setup>
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+<script>
 import AppHeader from '../components/AppHeader.vue'
 import { api } from '../api/client'
 import { useAuth } from '../stores/auth'
 
-const router = useRouter()
-const { setAuth } = useAuth()
-
-const login = ref('')
-const password = ref('')
-const loading = ref(false)
-const error = ref('')
-
-async function submitLogin() {
-  error.value = ''
-  loading.value = true
-  try {
-    const res = await api.login(login.value, password.value)
-    const token =
-      res?.token ||
-      res?.data?.token ||
-      res?.user_token ||
-      res?.access_token ||
-      res?.data?.user_token
-
-    if (!token) {
-      throw new Error('Сервер не вернул токен авторизации')
+export default {
+  name: 'LoginView',
+  components: { AppHeader },
+  data() {
+    return {
+      login: '',
+      password: '',
+      loading: false,
+      error: '',
+      auth: useAuth(),
     }
+  },
+  methods: {
+    async submitLogin() {
+      this.error = ''
+      this.loading = true
+      try {
+        const res = await api.login(this.login, this.password)
+        const token =
+          res?.token ||
+          res?.data?.token ||
+          res?.user_token ||
+          res?.access_token ||
+          res?.data?.user_token
 
-    setAuth(token, login.value)
-    router.push('/manage')
-  } catch (err) {
-    error.value = err.message || 'Неверный логин или пароль'
-  } finally {
-    loading.value = false
-  }
+        if (!token) {
+          throw new Error('Сервер не вернул токен авторизации')
+        }
+
+        this.auth.setAuth(token, this.login)
+        this.$router.push('/manage')
+      } catch (err) {
+        this.error = err.message || 'Неверный логин или пароль'
+      } finally {
+        this.loading = false
+      }
+    },
+  },
 }
 </script>

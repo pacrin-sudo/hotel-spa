@@ -38,43 +38,48 @@
   </div>
 </template>
 
-<script setup>
-import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+<script>
 import AppHeader from '../components/AppHeader.vue'
 import { api, unwrapList } from '../api/client'
 
-const router = useRouter()
-const categories = ref([])
-const roomCategoryId = ref('')
-const value = ref('')
-const startDate = ref('')
-const submitting = ref(false)
-const error = ref('')
-
-onMounted(async () => {
-  try {
-    const res = await api.getCategories()
-    categories.value = unwrapList(res)
-  } catch (err) {
-    error.value = err.message || 'Не удалось загрузить категории'
-  }
-})
-
-async function submitPrice() {
-  error.value = ''
-  submitting.value = true
-  try {
-    await api.createPrice({
-      room_category_id: String(roomCategoryId.value),
-      value: String(value.value),
-      start_date: startDate.value,
-    })
-    router.push('/manage')
-  } catch (err) {
-    error.value = err.message || 'Не удалось добавить прайс'
-  } finally {
-    submitting.value = false
-  }
+export default {
+  name: 'AddPriceView',
+  components: { AppHeader },
+  data() {
+    return {
+      categories: [],
+      roomCategoryId: '',
+      value: '',
+      startDate: '',
+      submitting: false,
+      error: '',
+    }
+  },
+  async mounted() {
+    try {
+      const res = await api.getCategories()
+      this.categories = unwrapList(res)
+    } catch (err) {
+      this.error = err.message || 'Не удалось загрузить категории'
+    }
+  },
+  methods: {
+    async submitPrice() {
+      this.error = ''
+      this.submitting = true
+      try {
+        await api.createPrice({
+          room_category_id: String(this.roomCategoryId),
+          value: String(this.value),
+          start_date: this.startDate,
+        })
+        this.$router.push('/manage')
+      } catch (err) {
+        this.error = err.message || 'Не удалось добавить прайс'
+      } finally {
+        this.submitting = false
+      }
+    },
+  },
 }
 </script>

@@ -32,23 +32,24 @@
                      class="bi bi-layout-split text-primary" viewBox="0 0 16 16">
                   <path d="M0 3a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V3zm8.5-1v12H14a1 1 0 0 0 1-1V3a1 1 0 0 0-1-1H8.5zm-1 0H2a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h5.5V2z" />
                 </svg>
-                {{ category.rooms_count || category.rooms || 1 }} комн.
+                {{ category.number_of_rooms || category.rooms_count || category.rooms || 1 }} комн.
               </div>
               <div class="m-3">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor"
                      class="bi bi-people text-primary" viewBox="0 0 16 16">
                   <path d="M15 14s1 0 1-1-1-4-5-4-5 3-5 4 1 1 1 1h8zm-7.978-1A.261.261 0 0 1 7 12.996c.001-.264.167-1.03.76-1.72C8.312 10.629 9.282 10 11 10c1.717 0 2.687.63 3.24 1.276.593.69.758 1.457.76 1.72l-.008.002a.274.274 0 0 1-.014.002H7.022zM11 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm3-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM6.936 9.28a5.88 5.88 0 0 0-1.23-.247A7.35 7.35 0 0 0 5 9c-4 0-5 3-5 4 0 .667.333 1 1 1h4.216A2.238 2.238 0 0 1 5 13c0-1.01.377-2.042 1.09-2.904.243-.294.526-.569.846-.816zM4.92 10A5.493 5.493 0 0 0 4 13H1c0-.26.164-1.03.76-1.724.545-.636 1.492-1.256 3.16-1.275zM1.5 5.5a3 3 0 1 1 6 0 3 3 0 0 1-6 0zm3-2a2 2 0 1 0 0 4 2 2 0 0 0 0-4z" />
                 </svg>
-                до {{ category.capacity || category.places || category.guests_count || 2 }} мест.
+                до {{ category.guests || category.capacity || category.places || category.guests_count || 2 }} мест.
               </div>
             </div>
             <hr />
             <p class="mt-3">
               {{ category.description || 'Описание категории номера.' }}
             </p>
-            <div v-if="Array.isArray(category.facilities) && category.facilities.length" class="border bg-light p-2">
-              <div v-for="(item, idx) in category.facilities" :key="idx" class="m-2">
-                {{ item.name || item }}
+            <div v-if="amenities.length" class="border bg-light p-2">
+              <div v-for="(item, idx) in amenities" :key="item.id || idx" class="m-2 d-flex align-items-center gap-2">
+                <span v-if="item.code" v-html="item.code"></span>
+                <span>{{ item.name || item }}</span>
               </div>
             </div>
             <div class="mt-4">
@@ -62,30 +63,48 @@
   </div>
 </template>
 
-<script setup>
-import { ref, onMounted, watch } from 'vue'
-import { useRoute } from 'vue-router'
+<script>
 import AppHeader from '../components/AppHeader.vue'
 import { api, unwrapItem } from '../api/client'
 
-const route = useRoute()
-const category = ref(null)
-const loading = ref(true)
-const error = ref('')
-
-async function loadCategory(id) {
-  loading.value = true
-  error.value = ''
-  try {
-    const res = await api.getCategory(id)
-    category.value = unwrapItem(res)
-  } catch (err) {
-    error.value = err.message || 'Не удалось загрузить категорию'
-  } finally {
-    loading.value = false
-  }
+export default {
+  name: 'CategoryView',
+  components: { AppHeader },
+  data() {
+    return {
+      category: null,
+      loading: true,
+      error: '',
+    }
+  },
+  computed: {
+    amenities() {
+      if (Array.isArray(this.category?.service_icons)) return this.category.service_icons
+      if (Array.isArray(this.category?.facilities)) return this.category.facilities
+      return []
+    },
+  },
+  watch: {
+    '$route.params.id'(id) {
+      if (id) this.loadCategory(id)
+    },
+  },
+  mounted() {
+    this.loadCategory(this.$route.params.id)
+  },
+  methods: {
+    async loadCategory(id) {
+      this.loading = true
+      this.error = ''
+      try {
+        const res = await api.getCategory(id)
+        this.category = unwrapItem(res)
+      } catch (err) {
+        this.error = err.message || 'Не удалось загрузить категорию'
+      } finally {
+        this.loading = false
+      }
+    },
+  },
 }
-
-onMounted(() => loadCategory(route.params.id))
-watch(() => route.params.id, (id) => id && loadCategory(id))
 </script>

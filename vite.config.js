@@ -6,7 +6,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'https://server.vippo.ru',
+        target: 'http://10.74.10.10',
         changeOrigin: true,
         secure: false,
       },

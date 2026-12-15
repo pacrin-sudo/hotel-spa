@@ -10,13 +10,13 @@
           <div class="d-flex justify-content-between align-items-center mb-3">
             <h2>Заявка на бронирование номера</h2>
             <div class="badge bg-primary fs-5">
-              {{ booking.code || route.params.code }}
+              {{ booking.code || $route.params.code }}
             </div>
           </div>
 
           <div class="my-2">
             <b>Категория номера:</b>
-            {{ booking.room_category?.name || booking.category?.name || booking.room_category_name || booking.room_category_id || '—' }}
+            {{ categoryName }}
           </div>
           <div v-if="booking.arr_date || booking.dep_date" class="my-2">
             <b>Даты проживания:</b> {{ booking.arr_date || '—' }} — {{ booking.dep_date || '—' }}
@@ -26,7 +26,7 @@
           <div class="my-2"><b>Город:</b> {{ booking.city || '—' }}</div>
           <div v-if="booking.status || booking.booking_status" class="my-2">
             <b>Текущий статус:</b>
-            {{ booking.booking_status?.name || booking.status?.name || booking.status || '—' }}
+            {{ statusLabel }}
           </div>
 
           <div v-if="Array.isArray(booking.guests) && booking.guests.length" class="row mt-4">
@@ -44,7 +44,7 @@
                   <div><b>Пол: </b>{{ guest.gender || '—' }}</div>
                   <div>
                     <b>Тип документа: </b>
-                    {{ guest.document_type?.name || guest.document_type_name || guest.document_type_id || '—' }}
+                    {{ typeof guest.document_type === 'string' ? guest.document_type : (guest.document_type?.name || guest.document_type_name || guest.document_type_id || '—') }}
                   </div>
                   <div><b>Номер документа: </b>{{ guest.document_number || '—' }}</div>
                 </div>
@@ -75,62 +75,96 @@
   </div>
 </template>
 
-<script setup>
-import { ref, onMounted, watch } from 'vue'
-import { useRoute } from 'vue-router'
+<script>
 import AppHeader from '../components/AppHeader.vue'
 import { api, unwrapItem } from '../api/client'
 import { useAuth } from '../stores/auth'
 
-const route = useRoute()
-const { isAuthenticated } = useAuth()
-
-const booking = ref(null)
-const loading = ref(true)
-const error = ref('')
-const selectedStatus = ref('')
-const saving = ref(false)
-const saveMessage = ref('')
-const saveError = ref('')
-
-async function loadBooking(code) {
-  loading.value = true
-  error.value = ''
-  saveMessage.value = ''
-  saveError.value = ''
-  try {
-    const res = await api.getBooking(code)
-    booking.value = unwrapItem(res)
-    const statusId =
-      booking.value?.booking_status_id ||
-      booking.value?.booking_status?.id ||
-      booking.value?.status_id ||
-      ''
-    selectedStatus.value = statusId ? String(statusId) : ''
-  } catch (err) {
-    error.value = err.message || 'Заявка не найдена'
-  } finally {
-    loading.value = false
-  }
+const STATUS_LABELS = {
+  1: 'Ожидание',
+  2: 'Согласована',
+  3: 'Отклонена',
 }
 
-async function saveStatus() {
-  if (!booking.value || !selectedStatus.value) return
-  saving.value = true
-  saveMessage.value = ''
-  saveError.value = ''
-  try {
-    const targetId = booking.value.id || route.params.code
-    await api.updateBookingStatus(targetId, selectedStatus.value)
-    saveMessage.value = 'Статус заявки обновлён'
-    await loadBooking(route.params.code)
-  } catch (err) {
-    saveError.value = err.message || 'Не удалось обновить статус'
-  } finally {
-    saving.value = false
-  }
+export default {
+  name: 'BookingView',
+  components: { AppHeader },
+  data() {
+    return {
+      auth: useAuth(),
+      booking: null,
+      loading: true,
+      error: '',
+      selectedStatus: '',
+      saving: false,
+      saveMessage: '',
+      saveError: '',
+    }
+  },
+  computed: {
+    isAuthenticated() {
+      return Boolean(this.auth.state.token)
+    },
+    categoryName() {
+      const rc = this.booking?.room_category
+      if (typeof rc === 'string' && rc) return rc
+      return rc?.name || this.booking?.category?.name || this.booking?.room_category_name || this.booking?.room_category_id || '—'
+    },
+    statusLabel() {
+      const bs = this.booking?.booking_status
+      if (bs?.name) return bs.name
+      const st = this.booking?.status
+      if (typeof st === 'object' && st?.name) return st.name
+      return STATUS_LABELS[st] || st || '—'
+    },
+  },
+  watch: {
+    '$route.params.code'(code) {
+      if (code) this.loadBooking(code)
+    },
+  },
+  mounted() {
+    this.loadBooking(this.$route.params.code)
+  },
+  methods: {
+    async loadBooking(code) {
+      this.loading = true
+      this.error = ''
+      this.saveMessage = ''
+      this.saveError = ''
+      try {
+        const res = await api.getBooking(code)
+        this.booking = unwrapItem(res)
+        const statusId =
+          this.booking?.booking_status_id ||
+          this.booking?.booking_status?.id ||
+          this.booking?.status_id ||
+          (typeof this.booking?.status === 'number' || /^\d+$/.test(String(this.booking?.status || ''))
+            ? this.booking.status
+            : '')
+        this.selectedStatus = statusId ? String(statusId) : ''
+      } catch (err) {
+        this.error = err.message || 'Заявка не найдена'
+      } finally {
+        this.loading = false
+      }
+    },
+    async saveStatus() {
+      if (!this.booking || !this.selectedStatus) return
+      this.saving = true
+      this.saveMessage = ''
+      this.saveError = ''
+      try {
+        const targetId = this.booking.id || this.$route.params.code
+        await api.updateBookingStatus(targetId, this.selectedStatus)
+        this.saveMessage = 'Статус заявки обновлён'
+        await this.loadBooking(this.$route.params.code)
+      } catch (err) {
+        this.saveError = err.message || 'Не удалось обновить статус'
+      } finally {
+        this.saving = false
+      }
+    },
+  },
 }
-
-onMounted(() => loadBooking(route.params.code))
-watch(() => route.params.code, (code) => code && loadBooking(code))
 </script>

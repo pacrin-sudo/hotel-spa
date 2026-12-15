@@ -41,37 +41,45 @@
   </header>
 </template>
 
-<script setup>
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+<script>
 import { useAuth } from '../stores/auth'
 import { api } from '../api/client'
 
-defineProps({
-  transparent: {
-    type: Boolean,
-    default: false,
+export default {
+  name: 'AppHeader',
+  props: {
+    transparent: {
+      type: Boolean,
+      default: false,
+    },
   },
-})
-
-const router = useRouter()
-const { isAuthenticated, clearAuth } = useAuth()
-const searchCode = ref('')
-
-function handleSearch() {
-  if (!searchCode.value) return
-  router.push(`/booking/${encodeURIComponent(searchCode.value)}`)
-  searchCode.value = ''
-}
-
-async function handleLogout() {
-  try {
-    await api.logout()
-  } catch {
-    // Clear local session even if token already expired on server
-  } finally {
-    clearAuth()
-    router.push('/login')
-  }
+  data() {
+    return {
+      searchCode: '',
+      auth: useAuth(),
+    }
+  },
+  computed: {
+    isAuthenticated() {
+      return Boolean(this.auth.state.token)
+    },
+  },
+  methods: {
+    handleSearch() {
+      if (!this.searchCode) return
+      this.$router.push(`/booking/${encodeURIComponent(this.searchCode)}`)
+      this.searchCode = ''
+    },
+    async handleLogout() {
+      try {
+        await api.logout()
+      } catch {
+        // Clear local session even if token already expired on server
+      } finally {
+        this.auth.clearAuth()
+        this.$router.push('/login')
+      }
+    },
+  },
 }
 </script>

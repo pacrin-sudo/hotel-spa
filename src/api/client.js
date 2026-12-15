@@ -32,10 +32,15 @@ async function request(path, options = {}) {
   }
 
   if (!response.ok) {
+    const fieldErrors = data?.error?.errors || data?.errors
+    const details = fieldErrors
+      ? Object.entries(fieldErrors)
+          .map(([field, msgs]) => `${field}: ${Array.isArray(msgs) ? msgs.join(', ') : msgs}`)
+          .join('; ')
+      : null
+    const baseMessage = data?.error?.message || data?.message
     const errorMessage =
-      data?.error?.message ||
-      data?.message ||
-      (data?.errors ? Object.values(data.errors).flat().join(', ') : null) ||
+      (baseMessage && details ? `${baseMessage} (${details})` : details || baseMessage) ||
       `Ошибка запроса (${response.status})`
     const error = new Error(errorMessage)
     error.status = response.status
@@ -80,13 +85,27 @@ export const api = {
     return request(`/category/${encodeURIComponent(id)}`, { method: 'GET' })
   },
 
-  calculatePrice(arrDate, depDate, roomCategoryId) {
-    const params = new URLSearchParams({
-      arr_date: arrDate,
-      dep_date: depDate,
-      room_category_id: String(roomCategoryId),
-    })
-    return request(`/calculation?${params.toString()}`, { method: 'GET' })
+  async calculatePrice(arrDate, depDate, roomCategoryId) {
+    try {
+      return await request('/calculation', {
+        method: 'POST',
+        body: JSON.stringify({
+          arr_date: arrDate,
+          dep_date: depDate,
+          room_category_id: Number(roomCategoryId),
+        }),
+      })
+    } catch (err) {
+      if (err.status === 405) {
+        const params = new URLSearchParams({
+          arr_date: arrDate,
+          dep_date: depDate,
+          room_category_id: String(roomCategoryId),
+        })
+        return request(`/calculation?${params.toString()}`, { method: 'GET' })
+      }
+      throw err
+    }
   },
 
   createBooking(payload) {

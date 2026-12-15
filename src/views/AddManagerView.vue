@@ -32,7 +32,7 @@
         </div>
         <div class="mb-3">
           <label class="form-label">Фото*</label>
-          <input type="file" class="form-control" accept="image/*" @change="onFileChange" />
+          <input type="file" class="form-control" accept="image/*" required @change="onFileChange" />
         </div>
         <div class="d-flex gap-2 mt-3">
           <button type="submit" class="btn btn-success" :disabled="submitting">
@@ -45,45 +45,50 @@
   </div>
 </template>
 
-<script setup>
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+<script>
 import AppHeader from '../components/AppHeader.vue'
 import { api } from '../api/client'
 
-const router = useRouter()
-const surname = ref('')
-const name = ref('')
-const patronymic = ref('')
-const login = ref('')
-const password = ref('')
-const photoFile = ref(null)
-const submitting = ref(false)
-const error = ref('')
-
-function onFileChange(event) {
-  photoFile.value = event.target.files?.[0] || null
-}
-
-async function submitManager() {
-  error.value = ''
-  submitting.value = true
-  try {
-    const formData = new FormData()
-    formData.append('name', name.value)
-    formData.append('surname', surname.value)
-    formData.append('patronymic', patronymic.value)
-    formData.append('login', login.value)
-    formData.append('password', password.value)
-    if (photoFile.value) {
-      formData.append('photo_file', photoFile.value)
+export default {
+  name: 'AddManagerView',
+  components: { AppHeader },
+  data() {
+    return {
+      surname: '',
+      name: '',
+      patronymic: '',
+      login: '',
+      password: '',
+      photoFile: null,
+      submitting: false,
+      error: '',
     }
-    await api.createUser(formData)
-    router.push('/manage')
-  } catch (err) {
-    error.value = err.message || 'Не удалось добавить менеджера'
-  } finally {
-    submitting.value = false
-  }
+  },
+  methods: {
+    onFileChange(event) {
+      this.photoFile = event.target.files?.[0] || null
+    },
+    async submitManager() {
+      this.error = ''
+      this.submitting = true
+      try {
+        const formData = new FormData()
+        formData.append('name', this.name)
+        formData.append('surname', this.surname)
+        formData.append('patronymic', this.patronymic)
+        formData.append('login', this.login)
+        formData.append('password', this.password)
+        if (this.photoFile) {
+          formData.append('photo_file', this.photoFile)
+        }
+        await api.createUser(formData)
+        this.$router.push('/manage')
+      } catch (err) {
+        this.error = err.message || 'Не удалось добавить менеджера'
+      } finally {
+        this.submitting = false
+      }
+    },
+  },
 }
 </script>

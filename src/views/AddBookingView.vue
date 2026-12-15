@@ -33,7 +33,13 @@
             </div>
             <div v-else class="row">
               <div v-for="cat in categories" :key="cat.id" class="col-md-6 col-lg-3">
-                <div class="card mb-3" :class="{ 'border-warning border-2': selectedCategoryId === cat.id }">
+                <div
+                  class="card mb-3"
+                  :class="{
+                    'border-warning border-2': selectedCategoryId === cat.id && !isCategoryUnavailable(cat),
+                    'opacity-50': isCategoryUnavailable(cat),
+                  }"
+                >
                   <img
                     class="card-img-top"
                     :src="cat.image || cat.photo || '/assets/images/placeholder-blue.png'"
@@ -52,10 +58,21 @@
                           class="btn-check"
                           name="category"
                           :value="cat.id"
+                          :disabled="isCategoryUnavailable(cat)"
                           autocomplete="off"
                         />
-                        <label class="btn btn-outline-warning btn-sm" :for="`category-${cat.id}`">
-                          {{ selectedCategoryId === cat.id ? 'Выбрано' : 'Выбрать' }}
+                        <label
+                          class="btn btn-sm"
+                          :class="isCategoryUnavailable(cat) ? 'btn-secondary' : 'btn-outline-warning'"
+                          :for="`category-${cat.id}`"
+                        >
+                          {{
+                            isCategoryUnavailable(cat)
+                              ? 'Нет мест'
+                              : selectedCategoryId === cat.id
+                                ? 'Выбрано'
+                                : 'Выбрать'
+                          }}
                         </label>
                       </div>
                     </div>
@@ -70,13 +87,18 @@
                         <small>{{ cat.area || cat.square || 12 }} кв.м</small>
                       </div>
                       <div class="m-1">
-                        <small>{{ cat.rooms_count || cat.rooms || 1 }} комн.</small>
+                        <small>{{ cat.number_of_rooms || cat.rooms_count || cat.rooms || 1 }} комн.</small>
                       </div>
                       <div class="m-1">
-                        <small>до {{ cat.capacity || cat.places || cat.guests_count || 2 }} мест.</small>
+                        <small>до {{ getMaxGuests(cat) }} мест.</small>
                       </div>
                     </div>
-                    <div v-if="cat.free_rooms !== undefined">Свободных номеров: {{ cat.free_rooms }}</div>
+                    <div
+                      v-if="getAvailableRooms(cat) !== null"
+                      :class="{ 'text-danger fw-semibold': isCategoryUnavailable(cat) }"
+                    >
+                      {{ isCategoryUnavailable(cat) ? 'Нет свободных номеров' : `Свободных номеров: ${getAvailableRooms(cat)}` }}
+                    </div>
                     <RouterLink
                       :to="`/category/${cat.id}`"
                       class="btn btn-link mt-2 p-0"
@@ -87,6 +109,9 @@
                   </div>
                 </div>
               </div>
+            </div>
+            <div v-if="!loadingCategories && categories.length > 0 && !hasAvailableCategories" class="alert alert-warning mt-2">
+              На выбранные даты в отеле нет свободных номеров.
             </div>
           </div>
 
@@ -167,6 +192,7 @@
                         type="text"
                         class="form-control"
                         placeholder="Номер документа"
+                        required
                       />
                     </div>
                   </div>
@@ -175,9 +201,18 @@
             </div>
           </div>
 
+          <div v-if="maxGuests && guests.length > maxGuests" class="alert alert-warning">
+            В выбранной категории максимум {{ maxGuests }} гостей (сейчас добавлено {{ guests.length }}). Удалите лишних гостей или выберите другую категорию.
+          </div>
+
           <div class="d-grid gap-2">
-            <button type="button" class="btn btn-outline-primary small" @click="addGuest">
-              Добавить гостя
+            <button
+              type="button"
+              class="btn btn-outline-primary small"
+              :disabled="!canAddGuest"
+              @click="addGuest"
+            >
+              {{ canAddGuest ? 'Добавить гостя' : `Достигнут лимит мест (макс. ${maxGuests})` }}
             </button>
           </div>
 
@@ -201,7 +236,11 @@
             <input v-model.trim="city" type="text" class="form-control" required />
           </div>
 
-          <button type="submit" class="btn btn-success mt-3" :disabled="submitting">
+          <button
+            type="submit"
+            class="btn btn-success mt-3"
+            :disabled="submitting || !hasAvailableCategories || (selectedCategory && isCategoryUnavailable(selectedCategory))"
+          >
             {{ submitting ? 'Отправка...' : 'Бронировать' }}
           </button>
         </form>
@@ -210,14 +249,9 @@
   </div>
 </template>
 
-<script setup>
-import { ref, reactive, onMounted, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+<script>
 import AppHeader from '../components/AppHeader.vue'
 import { api, unwrapList, unwrapItem } from '../api/client'
-
-const route = useRoute()
-const router = useRouter()
 
 function createGuest() {
   return {
@@ -231,109 +265,200 @@ function createGuest() {
   }
 }
 
-const arrDate = ref(String(route.query.arr_date || ''))
-const depDate = ref(String(route.query.dep_date || ''))
-const email = ref('')
-const phone = ref('')
-const city = ref('')
-
-const initialCount = Math.max(1, Number(route.query.guests) || 1)
-const guests = ref(Array.from({ length: initialCount }, () => createGuest()))
-
-const categories = ref([])
-const loadingCategories = ref(true)
-const selectedCategoryId = ref(null)
-const calculatedPrices = reactive({})
-const submitting = ref(false)
-const error = ref('')
-
-function addGuest() {
-  guests.value.push(createGuest())
-}
-
-function removeGuest(idx) {
-  if (guests.value.length > 1) {
-    guests.value.splice(idx, 1)
-  }
-}
-
-async function recalculateAll() {
-  if (!arrDate.value || !depDate.value || categories.value.length === 0) return
-  await Promise.all(
-    categories.value.map(async (cat) => {
-      try {
-        const res = await api.calculatePrice(arrDate.value, depDate.value, cat.id)
-        const item = unwrapItem(res)
-        const total = item?.price ?? item?.total ?? item?.cost ?? item?.sum
-        if (total !== undefined && total !== null) {
-          calculatedPrices[cat.id] = total
-        }
-      } catch {
-        // Keep default category price if calculation fails
+export default {
+  name: 'AddBookingView',
+  components: { AppHeader },
+  data() {
+    const initialCount = Math.max(1, Number(this.$route.query.guests) || 1)
+    return {
+      arrDate: String(this.$route.query.arr_date || ''),
+      depDate: String(this.$route.query.dep_date || ''),
+      email: '',
+      phone: '',
+      city: '',
+      guests: Array.from({ length: initialCount }, () => createGuest()),
+      categories: [],
+      loadingCategories: true,
+      selectedCategoryId: null,
+      calculatedPrices: {},
+      calculatedAvailable: {},
+      submitting: false,
+      error: '',
+    }
+  },
+  computed: {
+    selectedCategory() {
+      return this.categories.find((cat) => cat.id === this.selectedCategoryId) || null
+    },
+    maxGuests() {
+      return this.selectedCategory ? this.getMaxGuests(this.selectedCategory) : null
+    },
+    hasAvailableCategories() {
+      return this.categories.some((cat) => !this.isCategoryUnavailable(cat))
+    },
+    canAddGuest() {
+      if (!this.maxGuests) return true
+      return this.guests.length < this.maxGuests
+    },
+  },
+  watch: {
+    arrDate() {
+      this.recalculateAll()
+    },
+    depDate() {
+      this.recalculateAll()
+    },
+  },
+  mounted() {
+    this.loadCategories()
+  },
+  methods: {
+    getAvailableRooms(cat) {
+      const value = this.calculatedAvailable[cat.id] ?? cat.free_rooms ?? cat.number_of_apartments
+      return value === undefined || value === null ? null : Number(value)
+    },
+    getMaxGuests(cat) {
+      return Number(cat.guests || cat.capacity || cat.places || cat.guests_count || 2)
+    },
+    isCategoryUnavailable(cat) {
+      const avail = this.getAvailableRooms(cat)
+      return avail !== null && avail <= 0
+    },
+    ensureValidSelectedCategory() {
+      if (this.selectedCategory && !this.isCategoryUnavailable(this.selectedCategory)) {
+        return
       }
-    }),
-  )
+      const firstAvailable = this.categories.find((cat) => !this.isCategoryUnavailable(cat))
+      this.selectedCategoryId = firstAvailable ? firstAvailable.id : null
+    },
+    addGuest() {
+      if (!this.canAddGuest) {
+        this.error = `В выбранной категории максимум ${this.maxGuests} гостей`
+        return
+      }
+      this.guests.push(createGuest())
+    },
+    removeGuest(idx) {
+      if (this.guests.length > 1) {
+        this.guests.splice(idx, 1)
+      }
+    },
+    async recalculateAll() {
+      this.calculatedPrices = {}
+      this.calculatedAvailable = {}
+      if (!this.arrDate || !this.depDate || this.categories.length === 0) return
+      if (this.depDate <= this.arrDate) {
+        this.error = 'Дата отъезда должна быть позже даты заезда'
+        return
+      }
+      this.error = ''
+      let calcError = ''
+      await Promise.all(
+        this.categories.map(async (cat) => {
+          try {
+            const res = await api.calculatePrice(this.arrDate, this.depDate, cat.id)
+            const days = unwrapList(res)
+            if (days.length > 0) {
+              this.calculatedPrices[cat.id] = days.reduce(
+                (sum, d) => sum + Number(d.value ?? d.price ?? d.cost ?? 0),
+                0,
+              )
+              const availValues = days
+                .map((d) => d.available_rooms ?? d.free_rooms)
+                .filter((v) => v !== undefined && v !== null && !Number.isNaN(Number(v)))
+                .map(Number)
+              if (availValues.length > 0) {
+                this.calculatedAvailable[cat.id] = Math.min(...availValues)
+              }
+              return
+            }
+            const item = unwrapItem(res)
+            const total = item?.price ?? item?.total ?? item?.cost ?? item?.sum ?? item?.value
+            if (total !== undefined && total !== null) {
+              this.calculatedPrices[cat.id] = total
+            }
+            const avail = item?.available_rooms ?? item?.free_rooms
+            if (avail !== undefined && avail !== null && !Number.isNaN(Number(avail))) {
+              this.calculatedAvailable[cat.id] = Number(avail)
+            }
+          } catch (err) {
+            calcError = err.message || 'Не удалось рассчитать стоимость'
+          }
+        }),
+      )
+      if (calcError && Object.keys(this.calculatedPrices).length === 0) {
+        this.error = `Ошибка расчёта цены: ${calcError}`
+      }
+      this.ensureValidSelectedCategory()
+    },
+    async loadCategories() {
+      this.loadingCategories = true
+      try {
+        const res = await api.getCategories()
+        this.categories = unwrapList(res)
+        this.ensureValidSelectedCategory()
+        await this.recalculateAll()
+      } catch (err) {
+        this.error = err.message || 'Не удалось загрузить категории номеров'
+      } finally {
+        this.loadingCategories = false
+      }
+    },
+    async submitBooking() {
+      this.error = ''
+      if (this.arrDate && this.depDate && this.depDate <= this.arrDate) {
+        this.error = 'Дата отъезда должна быть позже даты заезда'
+        return
+      }
+      if (!this.hasAvailableCategories) {
+        this.error = 'На выбранные даты в отеле нет свободных номеров'
+        return
+      }
+      if (!this.selectedCategoryId || !this.selectedCategory) {
+        this.error = 'Выберите категорию номера'
+        return
+      }
+      if (this.isCategoryUnavailable(this.selectedCategory)) {
+        this.error = 'В выбранной категории нет свободных номеров на эти даты'
+        return
+      }
+      if (this.maxGuests && this.guests.length > this.maxGuests) {
+        this.error = `В выбранной категории максимум ${this.maxGuests} гостей. Удалите лишних гостей или выберите другую категорию.`
+        return
+      }
+      this.submitting = true
+      try {
+        const payload = {
+          arr_date: this.arrDate,
+          dep_date: this.depDate,
+          room_category_id: this.selectedCategoryId,
+          email: this.email,
+          phone: this.phone,
+          city: this.city,
+          guests: this.guests.map((g) => ({
+            name: g.name,
+            surname: g.surname,
+            patronymic: g.patronymic,
+            birthday: g.birthday,
+            gender: g.gender,
+            document_type_id: String(g.document_type_id),
+            document_number: g.document_number,
+          })),
+        }
+        const res = await api.createBooking(payload)
+        const item = unwrapItem(res)
+        const code = item?.code || item?.id
+        if (code) {
+          this.$router.push(`/booking/${encodeURIComponent(code)}`)
+        } else {
+          this.$router.push('/')
+        }
+      } catch (err) {
+        this.error = err.message || 'Не удалось создать заявку'
+      } finally {
+        this.submitting = false
+      }
+    },
+  },
 }
-
-async function loadCategories() {
-  loadingCategories.value = true
-  try {
-    const res = await api.getCategories()
-    categories.value = unwrapList(res)
-    if (categories.value.length > 0 && !selectedCategoryId.value) {
-      selectedCategoryId.value = categories.value[0].id
-    }
-    await recalculateAll()
-  } catch (err) {
-    error.value = err.message || 'Не удалось загрузить категории номеров'
-  } finally {
-    loadingCategories.value = false
-  }
-}
-
-async function submitBooking() {
-  error.value = ''
-  if (!selectedCategoryId.value) {
-    error.value = 'Выберите категорию номера'
-    return
-  }
-  submitting.value = true
-  try {
-    const payload = {
-      arr_date: arrDate.value,
-      dep_date: depDate.value,
-      room_category_id: selectedCategoryId.value,
-      email: email.value,
-      phone: phone.value,
-      city: city.value,
-      guests: guests.value.map((g) => ({
-        name: g.name,
-        surname: g.surname,
-        patronymic: g.patronymic,
-        birthday: g.birthday,
-        gender: g.gender,
-        document_type_id: String(g.document_type_id),
-        document_number: g.document_number,
-      })),
-    }
-    const res = await api.createBooking(payload)
-    const item = unwrapItem(res)
-    const code = item?.code || item?.id
-    if (code) {
-      router.push(`/booking/${encodeURIComponent(code)}`)
-    } else {
-      router.push('/')
-    }
-  } catch (err) {
-    error.value = err.message || 'Не удалось создать заявку'
-  } finally {
-    submitting.value = false
-  }
-}
-
-watch([arrDate, depDate], () => {
-  recalculateAll()
-})
-
-onMounted(loadCategories)
 </script>

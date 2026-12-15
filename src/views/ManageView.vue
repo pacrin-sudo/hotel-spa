@@ -4,6 +4,7 @@
 
     <div class="container my-2">
       <div v-if="error" class="alert alert-danger mt-4">{{ error }}</div>
+      <div v-if="successMessage" class="alert alert-success mt-4">{{ successMessage }}</div>
 
       <section class="py-5">
         <div class="mb-4 d-flex justify-content-between align-items-center">
@@ -31,7 +32,7 @@
               <td>{{ item.booking_status?.name || item.status?.name || item.status || '—' }}</td>
               <td>{{ item.arr_date || '—' }}</td>
               <td>{{ item.dep_date || '—' }}</td>
-              <td>{{ item.room_category?.name || item.category?.name || item.room_category_id || '—' }}</td>
+              <td>{{ typeof item.room_category === 'string' ? item.room_category : (item.room_category?.name || item.category?.name || item.room_category_id || '—') }}</td>
               <td>
                 <RouterLink
                   :to="`/booking/${encodeURIComponent(item.code || item.id)}`"
@@ -48,7 +49,7 @@
         </table>
       </section>
 
-      <hr />
+      <hr v-if="showManagers" />
 
       <section v-if="showManagers" class="py-5">
         <div class="mb-4 d-flex justify-content-between align-items-center">
@@ -118,7 +119,7 @@
             <tr v-for="(price, idx) in prices" :key="price.id || idx">
               <td>{{ price.id || idx + 1 }}</td>
               <td>{{ price.code || '—' }}</td>
-              <td>{{ price.room_category?.name || price.category?.name || price.room_category_id || '—' }}</td>
+              <td>{{ typeof price.room_category === 'string' ? price.room_category : (price.room_category?.name || price.category?.name || price.room_category_id || '—') }}</td>
               <td>{{ price.start_date || '—' }}</td>
               <td>
                 <form class="d-flex d-inline-flex gap-2" @submit.prevent="savePrice(price)">
@@ -137,69 +138,79 @@
   </div>
 </template>
 
-<script setup>
-import { ref, onMounted } from 'vue'
+<script>
 import AppHeader from '../components/AppHeader.vue'
 import { api, unwrapList } from '../api/client'
 
-const bookings = ref([])
-const users = ref([])
-const prices = ref([])
-const loadingBookings = ref(true)
-const showManagers = ref(true)
-const showPrices = ref(true)
-const error = ref('')
-
-async function loadAll() {
-  error.value = ''
-  loadingBookings.value = true
-
-  try {
-    const res = await api.getBookings()
-    bookings.value = unwrapList(res)
-  } catch (err) {
-    error.value = err.message || 'Не удалось загрузить заявки'
-  } finally {
-    loadingBookings.value = false
-  }
-
-  try {
-    const res = await api.getUsers()
-    users.value = unwrapList(res)
-  } catch (err) {
-    if (err.status === 403 || err.status === 401) {
-      showManagers.value = false
+export default {
+  name: 'ManageView',
+  components: { AppHeader },
+  data() {
+    return {
+      bookings: [],
+      users: [],
+      prices: [],
+      loadingBookings: true,
+      showManagers: true,
+      showPrices: true,
+      error: '',
+      successMessage: '',
     }
-  }
+  },
+  mounted() {
+    this.loadAll()
+  },
+  methods: {
+    async loadAll() {
+      this.error = ''
+      this.loadingBookings = true
 
-  try {
-    const res = await api.getPrices()
-    prices.value = unwrapList(res)
-  } catch (err) {
-    if (err.status === 403 || err.status === 401) {
-      showPrices.value = false
-    }
-  }
+      try {
+        const res = await api.getBookings()
+        this.bookings = unwrapList(res)
+      } catch (err) {
+        this.error = err.message || 'Не удалось загрузить заявки'
+      } finally {
+        this.loadingBookings = false
+      }
+
+      try {
+        const res = await api.getUsers()
+        this.users = unwrapList(res)
+      } catch (err) {
+        if (err.status === 403 || err.status === 401) {
+          this.showManagers = false
+        }
+      }
+
+      try {
+        const res = await api.getPrices()
+        this.prices = unwrapList(res)
+      } catch (err) {
+        if (err.status === 403 || err.status === 401) {
+          this.showPrices = false
+        }
+      }
+    },
+    async dismiss(id) {
+      this.error = ''
+      try {
+        await api.dismissUser(id)
+        await this.loadAll()
+      } catch (err) {
+        this.error = err.message || 'Не удалось уволить менеджера'
+      }
+    },
+    async savePrice(price) {
+      this.error = ''
+      this.successMessage = ''
+      try {
+        await api.updatePrice(price.id, price.value)
+        this.successMessage = `Прайс ${price.code || '#' + price.id} обновлён`
+      } catch (err) {
+        this.error = err.message || 'Не удалось обновить прайс'
+      }
+    },
+  },
 }
-
-async function dismiss(id) {
-  error.value = ''
-  try {
-    await api.dismissUser(id)
-    await loadAll()
-  } catch (err) {
-    error.value = err.message || 'Не удалось уволить менеджера'
-  }
-}
-
-async function savePrice(price) {
-  error.value = ''
-  try {
-    await api.updatePrice(price.id, price.value)
-  } catch (err) {
-    error.value = err.message || 'Не удалось обновить прайс'
-  }
-}
-
-onMounted(loadAll)
 </script>

@@ -50,24 +50,30 @@
   </div>
 </template>
 
-<script setup>
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+<script>
 import AppHeader from '../components/AppHeader.vue'
 
-const router = useRouter()
-const arrDate = ref('')
-const depDate = ref('')
-const guests = ref('')
-
-function goToBooking() {
-  router.push({
-    path: '/add-booking',
-    query: {
-      arr_date: arrDate.value,
-      dep_date: depDate.value,
-      guests: guests.value || '1',
+export default {
+  name: 'HomeView',
+  components: { AppHeader },
+  data() {
+    return {
+      arrDate: '',
+      depDate: '',
+      guests: '',
+    }
+  },
+  methods: {
+    goToBooking() {
+      this.$router.push({
+        path: '/add-booking',
+        query: {
+          arr_date: this.arrDate,
+          dep_date: this.depDate,
+          guests: this.guests || '1',
+        },
+      })
     },
-  })
+  },
 }
 </script>
