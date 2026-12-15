@@ -28,7 +28,8 @@ async function request(path, options = {}) {
   try {
     data = text ? JSON.parse(text) : null
   } catch {
-    data = { message: text }
+    const isHtml = /^\s*<(!doctype|html)/i.test(text)
+    data = isHtml ? null : { message: text }
   }
 
   if (!response.ok) {
