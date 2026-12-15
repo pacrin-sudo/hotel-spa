@@ -75,7 +75,7 @@
               <td>{{ user.status || (user.is_working ? 'working' : '—') }}</td>
               <td>
                 <img
-                  :src="user.photo_file || user.photo || '/assets/images/reviews-user-photo.jpg'"
+                  :src="user.photo_file || user.photo || './assets/images/reviews-user-photo.jpg'"
                   class="img-thumbnail"
                   width="100"
                   alt=""

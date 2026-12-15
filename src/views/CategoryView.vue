@@ -10,7 +10,7 @@
           <div class="col-md-5">
             <img
               class="mb-4 w-100 rounded"
-              :src="category.image || category.photo || '/assets/images/placeholder-blue.png'"
+              :src="category.image || category.photo || './assets/images/placeholder-blue.png'"
               :alt="category.name || 'Категория номера'"
             />
           </div>

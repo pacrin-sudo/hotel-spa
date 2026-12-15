@@ -42,7 +42,7 @@
                 >
                   <img
                     class="card-img-top"
-                    :src="cat.image || cat.photo || '/assets/images/placeholder-blue.png'"
+                    :src="cat.image || cat.photo || './assets/images/placeholder-blue.png'"
                     :alt="cat.name || 'Категория'"
                   />
                   <div class="card-img-overlay" style="pointer-events: none;">

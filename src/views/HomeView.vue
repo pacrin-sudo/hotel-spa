@@ -1,7 +1,7 @@
 <template>
   <div
     style="
-      background-image: url('/assets/images/hotel.jpg');
+      background-image: url('./assets/images/hotel.jpg');
       background-size: cover;
       background-position: center;
       min-height: 100vh;
